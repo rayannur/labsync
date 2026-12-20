@@ -1,0 +1,2641 @@
+!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LabSync — Sistem Manajemen Sarana, Prasarana & Peminjaman Lab</title>
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              800: '#1E293B',
+              900: '#0F172A',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- QRCode.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+    /* Print styling for QR Label */
+    @media print {
+      body * { visibility: hidden !important; }
+      #qr-print-area, #qr-print-area * { visibility: visible !important; }
+      #qr-print-area {
+        position: fixed !important;
+        left: 50% !important;
+        top: 50% !important;
+        transform: translate(-50%, -50%) !important;
+        border: 2px dashed #0F172A !important;
+        padding: 24px !important;
+        background: white !important;
+        box-shadow: none !important;
+      }
+    }
+
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-slide { animation: toastSlide 0.25s ease-out; }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateX(20px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body class="antialiased overflow-x-hidden">
+  <div id="app" class="min-h-screen flex bg-[#F8FAFC]">
+    <!-- Mobile Sidebar Overlay -->
+    <div id="sidebar-overlay" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden lg:hidden"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-[#0F172A] text-slate-300 flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0 border-r border-slate-800">
+      <!-- Brand -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-800/80">
+        <div class="flex items-center gap-3 cursor-pointer" onclick="navigate('dashboard')">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
+            <i data-lucide="flask-conical" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <div class="text-white font-bold text-lg leading-tight tracking-tight">LabSync</div>
+            <div class="text-[11px] text-slate-400 font-medium">Sarpras & Peminjaman</div>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav id="sidebar-nav" class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <!-- Rendered dynamically by JS based on role & active page -->
+      </nav>
+
+      <!-- Bottom Role Info & Reset -->
+      <div class="p-4 border-t border-slate-800/80 space-y-3">
+        <div class="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
+          <div class="flex items-center gap-2.5">
+            <div id="sidebar-avatar" class="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">AD</div>
+            <div class="min-w-0">
+              <div id="sidebar-user-name" class="text-xs font-semibold text-white truncate">Admin Laboratorium</div>
+              <div id="sidebar-user-role" class="text-[11px] text-emerald-400 font-medium truncate">Admin / Teknisi Lab</div>
+            </div>
+          </div>
+        </div>
+        <button onclick="resetDemoData()" class="w-full flex items-center justify-center gap-2 text-xs text-slate-400 hover:text-white hover:bg-slate-800 py-2 rounded-lg transition-colors">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Reset Demo Data</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Wrapper -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Topbar -->
+      <header class="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 flex-1 min-w-0">
+          <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-xl hover:bg-slate-100 text-slate-700 shrink-0" aria-label="Buka Menu">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <!-- Global Search -->
+          <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="global-search"
+              type="text"
+              placeholder="Cari aset, kode QR, atau ruang lab..."
+              oninput="handleGlobalSearch(this.value)"
+              class="w-full pl-10 pr-4 py-2 text-sm bg-slate-100/80 hover:bg-slate-100 focus:bg-white border border-transparent focus:border-slate-300 rounded-xl outline-none transition-all"
+            />
+            <!-- Global Search Dropdown -->
+            <div id="global-search-results" class="hidden absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50 max-h-80 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- Role Switcher (Demo RBAC) -->
+          <div class="hidden sm:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70" title="Simulasi Peran Pengguna (RBAC)">
+            <button id="role-btn-admin" onclick="switchRole('admin')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all">Admin Lab</button>
+            <button id="role-btn-borrower" onclick="switchRole('borrower')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all">Peminjam</button>
+          </div>
+          <!-- Mobile Role Toggle -->
+          <button onclick="switchRole(state.role === 'admin' ? 'borrower' : 'admin')" class="sm:hidden px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
+            <span id="mobile-role-label">Admin</span>
+          </button>
+
+          <!-- Scan QR Button -->
+          <button onclick="openScanQrModal()" class="p-2 sm:px-3 sm:py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors" title="Scan / Cek Kode QR">
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+            <span class="hidden md:inline">Cek QR</span>
+          </button>
+
+          <!-- Notifications -->
+          <div class="relative">
+            <button onclick="toggleNotifications()" class="relative p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors" aria-label="Notifikasi">
+              <i data-lucide="bell" class="w-4 h-4"></i>
+              <span id="notif-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">0</span>
+            </button>
+            <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden">
+              <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <span class="text-sm font-bold text-slate-900">Notifikasi</span>
+                <button onclick="markAllNotifsRead()" class="text-xs text-blue-600 hover:underline font-medium">Tandai dibaca</button>
+              </div>
+              <div id="notif-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100"></div>
+            </div>
+          </div>
+
+          <!-- Quick Action: Ajukan Pinjam -->
+          <button onclick="openBookingModal()" class="bg-[#0F172A] hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition-colors">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Ajukan Pinjam</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Page Content -->
+      <main id="main-content" class="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto fade-in">
+        <!-- Rendered dynamically by JS -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+
+  <!-- Modal Root -->
+  <div id="modal-root"></div>
+
+  <!-- Drawer Root (Asset Detail) -->
+  <div id="drawer-root"></div>
+
+  <script>
+    // =========================================================================
+    // 1. HELPER & TANGGAL DINAMIS (Relatif terhadap minggu berjalan)
+    // =========================================================================
+    const STORAGE_KEY = 'labsync_state_v1';
+
+    function formatDateISO(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function addDays(baseDate, days) {
+      const d = new Date(baseDate);
+      d.setDate(d.getDate() + days);
+      return d;
+    }
+
+    function getMonday(date) {
+      const d = new Date(date);
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      d.setDate(diff);
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+
+    function formatDateID(isoDate) {
+      if (!isoDate) return '-';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function formatDayShort(isoDate) {
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    function timeToMinutes(t) {
+      const [h, m] = t.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function uid(prefix = 'ID') {
+      return `${prefix}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    }
+
+    // =========================================================================
+    // 2. DATA DUMMY REALISTIS (BAHASA INDONESIA)
+    // =========================================================================
+    function createInitialState() {
+      const today = new Date();
+      const todayStr = formatDateISO(today);
+      const monday = getMonday(today);
+      const dayOffset = (n) => formatDateISO(addDays(monday, n));
+
+      const rooms = [
+        {
+          id: 'LAB-KOM-1',
+          name: 'Lab Komputer 1 (Rekayasa Perangkat Lunak)',
+          shortName: 'Lab Komputer 1',
+          capacity: 36,
+          pic: 'Budi Santoso, S.Kom',
+          facilities: ['36 PC Workstation', 'Smart TV 75"', 'AC Central', 'Router Gigabit', 'UPS'],
+          status: 'Operasional',
+          location: 'Gedung A - Lt. 2'
+        },
+        {
+          id: 'LAB-KIM-1',
+          name: 'Lab Kimia Dasar',
+          shortName: 'Lab Kimia Dasar',
+          capacity: 30,
+          pic: 'Dr. Siti Rahmawati',
+          facilities: ['Lemari Asam', 'Eyewash Station', 'Meja Tahan Kimia', 'Timbangan Presisi', 'Gas Sentral'],
+          status: 'Operasional',
+          location: 'Gedung B - Lt. 1'
+        },
+        {
+          id: 'LAB-FIS-1',
+          name: 'Lab Fisika & Elektronika',
+          shortName: 'Lab Fisika & Elektro',
+          capacity: 28,
+          pic: 'Ir. Hendra Wijaya',
+          facilities: ['Meja Anti-Statis', 'Osiloskop Rack', 'Power Supply DC', 'Proyektor', 'Kit IoT'],
+          status: 'Operasional',
+          location: 'Gedung B - Lt. 2'
+        },
+        {
+          id: 'RNG-MUL-1',
+          name: 'Ruang Multimedia & Seminar',
+          shortName: 'Ruang Multimedia',
+          capacity: 60,
+          pic: 'Dewi Lestari, M.Pd',
+          facilities: ['Proyektor Laser', 'Sound System', 'Kamera Streaming', 'Mic Wireless', 'Lighting Studio'],
+          status: 'Operasional',
+          location: 'Gedung C - Lt. 3'
+        }
+      ];
+
+      const assets = [
+        {
+          code: 'AST-ELK-001',
+          name: 'Osiloskop Digital Tektronix',
+          category: 'Elektronika',
+          roomId: 'LAB-FIS-1',
+          condition: 'Perlu Kalibrasi',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -175)),
+          specs: 'Bandwidth 100 MHz, 4 Channel, Sample Rate 1 GS/s, Layar LCD 7"',
+          history: [
+            { date: formatDateISO(addDays(today, -175)), type: 'Kalibrasi', technician: 'Ir. Hendra Wijaya', note: 'Kalibrasi probe dan vertikal gain sesuai standar.' }
+          ]
+        },
+        {
+          code: 'AST-KIM-002',
+          name: 'Mikroskop Binokuler Olympus',
+          category: 'Kimia & Biologi',
+          roomId: 'LAB-KIM-1',
+          condition: 'Baik',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -35)),
+          specs: 'Perbesaran 40x - 1000x, Lampu LED, Lensa Achromatic',
+          history: [
+            { date: formatDateISO(addDays(today, -35)), type: 'Perawatan Rutin', technician: 'Dr. Siti Rahmawati', note: 'Pembersihan lensa objektif dan pelumasan fokus.' }
+          ]
+        },
+        {
+          code: 'AST-KIM-003',
+          name: 'Neraca Analitik',
+          category: 'Kimia & Biologi',
+          roomId: 'LAB-KIM-1',
+          condition: 'Perlu Kalibrasi',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -190)),
+          specs: 'Kapasitas 220g, Ketelitian 0.0001g, Internal Calibration',
+          history: [
+            { date: formatDateISO(addDays(today, -190)), type: 'Kalibrasi', technician: 'Teknisi Metrologi', note: 'Verifikasi anak timbang kelas F1.' }
+          ]
+        },
+        {
+          code: 'AST-KOM-004',
+          name: 'PC Workstation i7',
+          category: 'Komputer & Jaringan',
+          roomId: 'LAB-KOM-1',
+          condition: 'Baik',
+          availability: 'Sedang Dipinjam',
+          lastCalibration: formatDateISO(addDays(today, -20)),
+          specs: 'Intel Core i7-13700, RAM 32GB DDR5, SSD 1TB NVMe, RTX 3060',
+          history: [
+            { date: formatDateISO(addDays(today, -20)), type: 'Perawatan Rutin', technician: 'Budi Santoso, S.Kom', note: 'Update OS, pembersihan thermal paste & debu.' }
+          ]
+        },
+        {
+          code: 'AST-MUL-005',
+          name: 'Proyektor Epson EB-X51',
+          category: 'Multimedia',
+          roomId: 'RNG-MUL-1',
+          condition: 'Rusak',
+          availability: 'Tidak Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -120)),
+          specs: '3800 Lumens, Resolusi XGA, HDMI/VGA, Lampu 12.000 jam',
+          history: [
+            { date: formatDateISO(addDays(today, -120)), type: 'Perawatan Rutin', technician: 'Dewi Lestari, M.Pd', note: 'Pembersihan filter udara proyektor.' }
+          ]
+        },
+        {
+          code: 'AST-ELK-006',
+          name: 'Power Supply DC',
+          category: 'Elektronika',
+          roomId: 'LAB-FIS-1',
+          condition: 'Baik',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -45)),
+          specs: 'Dual Channel 0-30V / 0-5A, Proteksi Arus Lebih (OCP)',
+          history: [
+            { date: formatDateISO(addDays(today, -45)), type: 'Kalibrasi', technician: 'Ir. Hendra Wijaya', note: 'Uji akurasi tegangan output.' }
+          ]
+        },
+        {
+          code: 'AST-ELK-007',
+          name: 'Multimeter Digital Fluke',
+          category: 'Elektronika',
+          roomId: 'LAB-FIS-1',
+          condition: 'Baik',
+          availability: 'Sedang Dipinjam',
+          lastCalibration: formatDateISO(addDays(today, -60)),
+          specs: 'True-RMS, Pengukuran AC/DC hingga 1000V, Auto-ranging',
+          history: [
+            { date: formatDateISO(addDays(today, -60)), type: 'Kalibrasi', technician: 'Ir. Hendra Wijaya', note: 'Pengecekan sekring internal dan kalibrasi arus.' }
+          ]
+        },
+        {
+          code: 'AST-KIM-008',
+          name: 'Spectrophotometer UV-Vis',
+          category: 'Kimia & Biologi',
+          roomId: 'LAB-KIM-1',
+          condition: 'Baik',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -15)),
+          specs: 'Panjang gelombang 190-1100 nm, Akurasi ±0.5 nm',
+          history: [
+            { date: formatDateISO(addDays(today, -15)), type: 'Kalibrasi', technician: 'Dr. Siti Rahmawati', note: 'Kalibrasi panjang gelombang dengan holmium oxide.' }
+          ]
+        },
+        {
+          code: 'AST-KOM-009',
+          name: 'Printer 3D Creality',
+          category: 'Komputer & Jaringan',
+          roomId: 'LAB-KOM-1',
+          condition: 'Rusak',
+          availability: 'Tidak Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -90)),
+          specs: 'Build Volume 220x220x250mm, Auto Bed Leveling, PLA/PETG',
+          history: [
+            { date: formatDateISO(addDays(today, -90)), type: 'Perawatan Rutin', technician: 'Budi Santoso, S.Kom', note: 'Penggantian nozzle 0.4mm dan kalibrasi sumbu Z.' }
+          ]
+        },
+        {
+          code: 'AST-KOM-010',
+          name: 'Router Mikrotik RB4011',
+          category: 'Komputer & Jaringan',
+          roomId: 'LAB-KOM-1',
+          condition: 'Baik',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -40)),
+          specs: '10x Gigabit Ethernet, 1x SFP+ 10G, Quad-Core 1.4GHz',
+          history: [
+            { date: formatDateISO(addDays(today, -40)), type: 'Perawatan Rutin', technician: 'Budi Santoso, S.Kom', note: 'Update RouterOS v7 dan backup konfigurasi lab.' }
+          ]
+        },
+        {
+          code: 'AST-MUL-011',
+          name: 'Kamera Mirrorless Sony',
+          category: 'Multimedia',
+          roomId: 'RNG-MUL-1',
+          condition: 'Baik',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -28)),
+          specs: 'Sensor APS-C 24.2MP, Video 4K 30fps, Lensa Kit 16-50mm',
+          history: [
+            { date: formatDateISO(addDays(today, -28)), type: 'Perawatan Rutin', technician: 'Dewi Lestari, M.Pd', note: 'Sensor cleaning dan cek kesehatan baterai.' }
+          ]
+        },
+        {
+          code: 'AST-KIM-012',
+          name: 'Hotplate Magnetic Stirrer',
+          category: 'Kimia & Biologi',
+          roomId: 'LAB-KIM-1',
+          condition: 'Baik',
+          availability: 'Tersedia',
+          lastCalibration: formatDateISO(addDays(today, -50)),
+          specs: 'Suhu maks 380°C, Kecepatan aduk 100-1500 RPM, Ceramic Top',
+          history: [
+            { date: formatDateISO(addDays(today, -50)), type: 'Perawatan Rutin', technician: 'Dr. Siti Rahmawati', note: 'Uji elemen pemanas dan kontrol kecepatan magnet.' }
+          ]
+        }
+      ];
+
+      const bookings = [
+        {
+          id: 'BKG-001',
+          targetType: 'Ruang',
+          targetId: 'LAB-KOM-1',
+          targetName: 'Lab Komputer 1 (Rekayasa Perangkat Lunak)',
+          borrower: 'Ahmad Fauzi (Dosen RPL)',
+          purpose: 'Praktikum Pemrograman Web Lanjut',
+          participants: 32,
+          date: todayStr,
+          startTime: '08:00',
+          endTime: '10:30',
+          status: 'Disetujui',
+          createdAt: formatDateISO(addDays(today, -2))
+        },
+        {
+          id: 'BKG-002',
+          targetType: 'Ruang',
+          targetId: 'LAB-KIM-1',
+          targetName: 'Lab Kimia Dasar',
+          borrower: 'Rina Marlina (Guru Kimia)',
+          purpose: 'Titrasi Asam Basa Kelas XI IPA 2',
+          participants: 28,
+          date: todayStr,
+          startTime: '10:00',
+          endTime: '12:00',
+          status: 'Disetujui',
+          createdAt: formatDateISO(addDays(today, -1))
+        },
+        {
+          id: 'BKG-003',
+          targetType: 'Alat',
+          targetId: 'AST-ELK-007',
+          targetName: 'Multimeter Digital Fluke',
+          borrower: 'Dimas Pratama (Mahasiswa)',
+          purpose: 'Pengukuran Rangkaian Skripsi IoT',
+          participants: 2,
+          date: todayStr,
+          startTime: '13:00',
+          endTime: '15:30',
+          status: 'Pending',
+          createdAt: todayStr
+        },
+        {
+          id: 'BKG-004',
+          targetType: 'Ruang',
+          targetId: 'RNG-MUL-1',
+          targetName: 'Ruang Multimedia & Seminar',
+          borrower: 'BEM Fakultas Teknik',
+          purpose: 'Workshop UI/UX & Product Design',
+          participants: 55,
+          date: dayOffset(2),
+          startTime: '09:00',
+          endTime: '12:00',
+          status: 'Disetujui',
+          createdAt: formatDateISO(addDays(today, -3))
+        },
+        {
+          id: 'BKG-005',
+          targetType: 'Ruang',
+          targetId: 'LAB-FIS-1',
+          targetName: 'Lab Fisika & Elektronika',
+          borrower: 'Dr. Agus Kurniawan',
+          purpose: 'Praktikum Rangkaian AC & Filter',
+          participants: 24,
+          date: dayOffset(3),
+          startTime: '13:00',
+          endTime: '15:30',
+          status: 'Pending',
+          createdAt: todayStr
+        },
+        {
+          id: 'BKG-006',
+          targetType: 'Alat',
+          targetId: 'AST-MUL-011',
+          targetName: 'Kamera Mirrorless Sony',
+          borrower: 'Humas & Dokumentasi Sekolah',
+          purpose: 'Liputan Kunjungan Industri',
+          participants: 3,
+          date: dayOffset(4),
+          startTime: '08:00',
+          endTime: '14:00',
+          status: 'Disetujui',
+          createdAt: formatDateISO(addDays(today, -1))
+        },
+        {
+          id: 'BKG-007',
+          targetType: 'Ruang',
+          targetId: 'LAB-KOM-1',
+          targetName: 'Lab Komputer 1 (Rekayasa Perangkat Lunak)',
+          borrower: 'Siti Aminah (Asisten Lab)',
+          purpose: 'Uji Kompetensi Keahlian Jaringan',
+          participants: 30,
+          date: dayOffset(1),
+          startTime: '13:00',
+          endTime: '16:00',
+          status: 'Pending',
+          createdAt: todayStr
+        }
+      ];
+
+      const tickets = [
+        {
+          id: 'TKT-101',
+          assetCode: 'AST-MUL-005',
+          assetName: 'Proyektor Epson EB-X51',
+          urgency: 'Tinggi/Kritis',
+          status: 'Open',
+          reporter: 'Dewi Lestari, M.Pd',
+          description: 'Lampu proyektor berkedip merah dan otomatis mati setelah 5 menit digunakan saat seminar.',
+          techNote: '',
+          estimatedDate: formatDateISO(addDays(today, 2)),
+          photo: '',
+          createdAt: todayStr
+        },
+        {
+          id: 'TKT-102',
+          assetCode: 'AST-KOM-009',
+          assetName: 'Printer 3D Creality',
+          urgency: 'Sedang',
+          status: 'In Progress',
+          reporter: 'Budi Santoso, S.Kom',
+          description: 'Nozzle tersumbat filamen PETG dan sensor auto bed leveling tidak membaca permukaan.',
+          techNote: 'Sedang menunggu penggantian nozzle cadangan dan kalibrasi ulang probe.',
+          estimatedDate: formatDateISO(addDays(today, 1)),
+          photo: '',
+          createdAt: formatDateISO(addDays(today, -2))
+        },
+        {
+          id: 'TKT-103',
+          assetCode: 'AST-ELK-001',
+          assetName: 'Osiloskop Digital Tektronix',
+          urgency: 'Sedang',
+          status: 'Open',
+          reporter: 'Dimas Pratama (Mahasiswa)',
+          description: 'Channel 2 menampilkan offset tegangan sekitar +0.3V saat probe dalam kondisi ground.',
+          techNote: '',
+          estimatedDate: formatDateISO(addDays(today, 4)),
+          photo: '',
+          createdAt: formatDateISO(addDays(today, -1))
+        },
+        {
+          id: 'TKT-104',
+          assetCode: 'AST-KIM-012',
+          assetName: 'Hotplate Magnetic Stirrer',
+          urgency: 'Rendah',
+          status: 'Resolved',
+          reporter: 'Rina Marlina (Guru Kimia)',
+          description: 'Kabel daya sedikit longgar pada bagian konektor belakang.',
+          techNote: 'Kabel daya sudah diganti baru dan diuji beban pemanas 2 jam.',
+          estimatedDate: formatDateISO(addDays(today, -3)),
+          photo: '',
+          createdAt: formatDateISO(addDays(today, -5))
+        }
+      ];
+
+      const maintenance = [
+        {
+          id: 'MNT-001',
+          targetType: 'Alat',
+          targetId: 'AST-KIM-003',
+          targetName: 'Neraca Analitik',
+          type: 'Kalibrasi',
+          date: formatDateISO(addDays(today, -2)), // Terlambat
+          startTime: '09:00',
+          endTime: '11:00',
+          technician: 'Teknisi Metrologi',
+          notes: 'Kalibrasi berkala 6 bulanan untuk kepatuhan standar lab.',
+          status: 'Terjadwal'
+        },
+        {
+          id: 'MNT-002',
+          targetType: 'Alat',
+          targetId: 'AST-ELK-001',
+          targetName: 'Osiloskop Digital Tektronix',
+          type: 'Kalibrasi',
+          date: formatDateISO(addDays(today, 3)), // Jatuh Tempo < 7 Hari
+          startTime: '13:00',
+          endTime: '15:00',
+          technician: 'Ir. Hendra Wijaya',
+          notes: 'Kalibrasi ulang 4 channel dan verifikasi probe.',
+          status: 'Terjadwal'
+        },
+        {
+          id: 'MNT-003',
+          targetType: 'Ruang',
+          targetId: 'LAB-KOM-1',
+          targetName: 'Lab Komputer 1 (Rekayasa Perangkat Lunak)',
+          type: 'Perawatan Rutin',
+          date: formatDateISO(addDays(today, 5)), // Jatuh Tempo < 7 Hari
+          startTime: '16:00',
+          endTime: '18:00',
+          technician: 'Budi Santoso, S.Kom',
+          notes: 'Pembersihan PC rack, cek suhu AC, dan update patch keamanan.',
+          status: 'Terjadwal'
+        },
+        {
+          id: 'MNT-004',
+          targetType: 'Alat',
+          targetId: 'AST-KIM-002',
+          targetName: 'Mikroskop Binokuler Olympus',
+          type: 'Perawatan Rutin',
+          date: formatDateISO(addDays(today, -12)),
+          startTime: '08:00',
+          endTime: '10:00',
+          technician: 'Dr. Siti Rahmawati',
+          notes: 'Pembersihan optik selesai dilaksanakan.',
+          status: 'Selesai'
+        }
+      ];
+
+      const activities = [
+        { id: 'ACT-1', time: '10 menit lalu', text: 'Dimas Pratama mengajukan peminjaman Multimeter Digital Fluke', type: 'booking' },
+        { id: 'ACT-2', time: '1 jam lalu', text: 'Tiket kerusakan baru #TKT-101 dilaporkan pada Proyektor Epson EB-X51', type: 'ticket' },
+        { id: 'ACT-3', time: '3 jam lalu', text: 'Jadwal kalibrasi Neraca Analitik (AST-KIM-003) telah melewati jatuh tempo', type: 'maintenance' },
+        { id: 'ACT-4', time: 'Kemarin', text: 'Admin menyetujui peminjaman Ruang Multimedia oleh BEM Fakultas Teknik', type: 'approve' }
+      ];
+
+      const notifications = [
+        { id: 'N1', title: 'Pengajuan Pending', desc: '3 peminjaman menunggu persetujuan Admin.', read: false, time: 'Baru saja' },
+        { id: 'N2', title: 'Kalibrasi Terlambat', desc: 'Neraca Analitik (AST-KIM-003) melewati jadwal.', read: false, time: '3 jam lalu' },
+        { id: 'N3', title: 'Tiket Kritis', desc: 'Proyektor Epson EB-X51 dilaporkan rusak.', read: false, time: '1 jam lalu' }
+      ];
+
+      return {
+        role: 'admin', // 'admin' | 'borrower'
+        currentPage: 'dashboard',
+        rooms,
+        assets,
+        bookings,
+        tickets,
+        maintenance,
+        activities,
+        notifications
+      };
+    }
+
+    // =========================================================================
+    // 3. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
+    // =========================================================================
+    let state = loadState();
+    let calendarMode = 'week'; // 'week' | 'day' | 'list'
+    let calendarFilterRoom = 'all';
+    let calendarFilterStatus = 'all';
+    let invSearch = '';
+    let invFilterCat = 'all';
+    let invFilterRoom = 'all';
+    let invFilterCond = 'all';
+    let ticketFilterStatus = 'all';
+    let ticketViewMode = 'kanban'; // 'kanban' | 'list'
+    let charts = { util: null, cond: null };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.assets) && Array.isArray(parsed.rooms)) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Gagal memuat state dari localStorage:', e);
+      }
+      return createInitialState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Gagal menyimpan state ke localStorage:', e);
+      }
+    }
+
+    function resetDemoData() {
+      if (confirm('Kembalikan seluruh data ke kondisi demo awal?')) {
+        state = createInitialState();
+        saveState();
+        showToast('Data demo berhasil direset ke kondisi awal.', 'success');
+        renderApp();
+      }
+    }
+
+    function addActivity(text, type = 'info') {
+      state.activities.unshift({
+        id: uid('ACT'),
+        time: 'Baru saja',
+        text,
+        type
+      });
+      if (state.activities.length > 15) state.activities.pop();
+    }
+
+    function addNotification(title, desc) {
+      state.notifications.unshift({
+        id: uid('NTF'),
+        title,
+        desc,
+        read: false,
+        time: 'Baru saja'
+      });
+      if (state.notifications.length > 12) state.notifications.pop();
+    }
+
+    // =========================================================================
+    // 4. NAVIGASI, RBAC & UI HELPERS
+    // =========================================================================
+    function toggleSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const ov = document.getElementById('sidebar-overlay');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        ov.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        ov.classList.add('hidden');
+      }
+    }
+
+    function switchRole(role) {
+      state.role = role;
+      if (role === 'borrower' && state.currentPage === 'rooms') {
+        state.currentPage = 'dashboard';
+      }
+      saveState();
+      showToast(
+        role === 'admin'
+          ? 'Berpindah ke mode Admin / Teknisi Lab (Akses Penuh)'
+          : 'Berpindah ke mode Peminjam (Dosen/Guru/Mahasiswa)',
+        'info'
+      );
+      renderApp();
+    }
+
+    function navigate(page) {
+      if (state.role === 'borrower' && page === 'rooms') {
+        showToast('Menu Data Master Lab & Ruang khusus untuk Admin.', 'warning');
+        return;
+      }
+      state.currentPage = page;
+      saveState();
+      toggleSidebar(false);
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function getBadgeColor(type, val) {
+      const map = {
+        condition: {
+          'Baik': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'Perlu Kalibrasi': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Rusak': 'bg-red-50 text-red-700 border-red-200',
+          'Hilang': 'bg-slate-100 text-slate-700 border-slate-300'
+        },
+        availability: {
+          'Tersedia': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'Sedang Dipinjam': 'bg-blue-50 text-blue-700 border-blue-200',
+          'Tidak Tersedia': 'bg-red-50 text-red-700 border-red-200'
+        },
+        booking: {
+          'Disetujui': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'Pending': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Ditolak': 'bg-red-50 text-red-700 border-red-200',
+          'Maintenance': 'bg-blue-50 text-blue-700 border-blue-200'
+        },
+        urgency: {
+          'Rendah': 'bg-slate-100 text-slate-700 border-slate-200',
+          'Sedang': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Tinggi/Kritis': 'bg-red-50 text-red-700 border-red-200'
+        },
+        ticket: {
+          'Open': 'bg-red-50 text-red-700 border-red-200',
+          'In Progress': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Resolved': 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        }
+      };
+      return (map[type] && map[type][val]) || 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+
+    function getRoomName(roomId) {
+      const r = state.rooms.find(x => x.id === roomId);
+      return r ? r.shortName : roomId;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-slate-900 text-white border-emerald-500/50',
+        error: 'bg-red-600 text-white border-red-400',
+        warning: 'bg-amber-500 text-white border-amber-300',
+        info: 'bg-blue-600 text-white border-blue-400'
+      };
+      const icons = {
+        success: 'check-circle-2',
+        error: 'alert-circle',
+        warning: 'alert-triangle',
+        info: 'info'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto toast-slide flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium ${colors[type] || colors.info}`;
+      el.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      lucide.createIcons({ nodes: [el] });
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateX(20px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    // Global Search
+    function handleGlobalSearch(q) {
+      const box = document.getElementById('global-search-results');
+      const query = q.trim().toLowerCase();
+      if (!query) {
+        box.classList.add('hidden');
+        return;
+      }
+      const matchedAssets = state.assets.filter(a =>
+        a.name.toLowerCase().includes(query) ||
+        a.code.toLowerCase().includes(query) ||
+        a.category.toLowerCase().includes(query)
+      ).slice(0, 5);
+      const matchedRooms = state.rooms.filter(r =>
+        r.name.toLowerCase().includes(query) ||
+        r.id.toLowerCase().includes(query)
+      ).slice(0, 3);
+
+      if (matchedAssets.length === 0 && matchedRooms.length === 0) {
+        box.innerHTML = `<div class="p-4 text-sm text-slate-500 text-center">Tidak ditemukan hasil untuk "<b>${escapeHtml(q)}</b>"</div>`;
+      } else {
+        box.innerHTML = `
+          ${matchedAssets.length ? `
+            <div class="px-3 pt-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Aset & Alat</div>
+            ${matchedAssets.map(a => `
+              <button onclick="openAssetDrawer('${a.code}'); document.getElementById('global-search-results').classList.add('hidden');" class="w-full px-4 py-2.5 hover:bg-slate-50 flex items-center justify-between text-left transition-colors">
+                <div>
+                  <div class="text-sm font-semibold text-slate-900">${escapeHtml(a.name)}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(a.code)} • ${escapeHtml(getRoomName(a.roomId))}</div>
+                </div>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${getBadgeColor('condition', a.condition)}">${escapeHtml(a.condition)}</span>
+              </button>
+            `).join('')}
+          ` : ''}
+          ${matchedRooms.length ? `
+            <div class="px-3 pt-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100">Ruang / Laboratorium</div>
+            ${matchedRooms.map(r => `
+              <button onclick="calendarFilterRoom='${r.id}'; navigate('booking'); document.getElementById('global-search-results').classList.add('hidden');" class="w-full px-4 py-2.5 hover:bg-slate-50 flex items-center justify-between text-left transition-colors">
+                <div>
+                  <div class="text-sm font-semibold text-slate-900">${escapeHtml(r.name)}</div>
+                  <div class="text-xs text-slate-500">Kapasitas ${r.capacity} • ${escapeHtml(r.location)}</div>
+                </div>
+                <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400"></i>
+              </button>
+            `).join('')}
+          ` : ''}
+        `;
+        lucide.createIcons({ nodes: [box] });
+      }
+      box.classList.remove('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const searchBox = document.getElementById('global-search-results');
+      const searchInput = document.getElementById('global-search');
+      if (searchBox && !searchBox.contains(e.target) && e.target !== searchInput) {
+        searchBox.classList.add('hidden');
+      }
+      const notifDd = document.getElementById('notif-dropdown');
+      if (notifDd && !notifDd.contains(e.target) && !e.target.closest('button[onclick="toggleNotifications()"]')) {
+        notifDd.classList.add('hidden');
+      }
+    });
+
+    function toggleNotifications() {
+      const dd = document.getElementById('notif-dropdown');
+      dd.classList.toggle('hidden');
+      renderNotifications();
+    }
+
+    function markAllNotifsRead() {
+      state.notifications.forEach(n => n.read = true);
+      saveState();
+      renderNotifications();
+      showToast('Semua notifikasi ditandai sudah dibaca.', 'info');
+    }
+
+    function renderNotifications() {
+      const unread = state.notifications.filter(n => !n.read).length;
+      const badge = document.getElementById('notif-badge');
+      if (unread > 0) {
+        badge.textContent = unread;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+      const list = document.getElementById('notif-list');
+      if (!list) return;
+      if (state.notifications.length === 0) {
+        list.innerHTML = `<div class="p-4 text-sm text-slate-500 text-center">Belum ada notifikasi.</div>`;
+        return;
+      }
+      list.innerHTML = state.notifications.map(n => `
+        <div class="px-4 py-3 ${n.read ? 'bg-white' : 'bg-blue-50/50'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-900">${escapeHtml(n.title)}</span>
+            <span class="text-[10px] text-slate-400">${escapeHtml(n.time)}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(n.desc)}</p>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 5. VALIDASI ANTI-BENTROK JADWAL (CORE LOGIC)
+    // =========================================================================
+    function checkScheduleConflict(targetId, date, startTime, endTime) {
+      if (!targetId || !date || !startTime || !endTime) return null;
+      const s = timeToMinutes(startTime);
+      const e = timeToMinutes(endTime);
+      if (e <= s) {
+        return { invalidTime: true, message: 'Jam selesai harus lebih besar dari jam mulai.' };
+      }
+      // 1. Cek Booking berstatus Disetujui
+      for (const b of state.bookings) {
+        if (b.status === 'Disetujui' && b.targetId === targetId && b.date === date) {
+          const bs = timeToMinutes(b.startTime);
+          const be = timeToMinutes(b.endTime);
+          if (s < be && e > bs) {
+            return {
+              type: 'Booking Disetujui',
+              title: b.purpose,
+              who: b.borrower,
+              time: `${b.startTime} - ${b.endTime}`,
+              date: b.date
+            };
+          }
+        }
+      }
+      // 2. Cek Jadwal Maintenance yang belum Selesai
+      for (const m of state.maintenance) {
+        if (m.status !== 'Selesai' && m.targetId === targetId && m.date === date) {
+          const ms = timeToMinutes(m.startTime);
+          const me = timeToMinutes(m.endTime);
+          if (s < me && e > ms) {
+            return {
+              type: `Maintenance (${m.type})`,
+              title: m.notes || m.type,
+              who: m.technician,
+              time: `${m.startTime} - ${m.endTime}`,
+              date: m.date
+            };
+          }
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 6. RENDER UTAMA & SIDEBAR
+    // =========================================================================
+    function renderSidebar() {
+      const pendingCount = state.bookings.filter(b => b.status === 'Pending').length;
+      const openTickets = state.tickets.filter(t => t.status !== 'Resolved').length;
+      const navItems = [
+        { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
+        { id: 'booking', label: 'Kalender Booking', icon: 'calendar-days', badge: pendingCount > 0 ? pendingCount : null, badgeColor: 'bg-amber-500/20 text-amber-300' },
+        { id: 'inventaris', label: 'Inventaris & QR Aset', icon: 'boxes' },
+        { id: 'tickets', label: 'Tiket Kerusakan', icon: 'wrench', badge: openTickets > 0 ? openTickets : null, badgeColor: 'bg-red-500/20 text-red-300' },
+        { id: 'maintenance', label: 'Jadwal Maintenance', icon: 'calendar-check-2' },
+      ];
+      if (state.role === 'admin') {
+        navItems.push({ id: 'rooms', label: 'Data Master Lab & Ruang', icon: 'building-2' });
+      }
+
+      document.getElementById('sidebar-nav').innerHTML = navItems.map(item => {
+        const active = state.currentPage === item.id;
+        return `
+          <button onclick="navigate('${item.id}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${active ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30' : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'}">
+            <span class="flex items-center gap-3">
+              <i data-lucide="${item.icon}" class="w-4 h-4"></i>
+              <span>${item.label}</span>
+            </span>
+            ${item.badge ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : item.badgeColor}">${item.badge}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      // Role switcher UI
+      const btnAdmin = document.getElementById('role-btn-admin');
+      const btnBorrower = document.getElementById('role-btn-borrower');
+      const mobLabel = document.getElementById('mobile-role-label');
+      if (state.role === 'admin') {
+        btnAdmin.className = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0F172A] text-white shadow-xs transition-all';
+        btnBorrower.className = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+        mobLabel.textContent = 'Admin';
+        document.getElementById('sidebar-avatar').textContent = 'AD';
+        document.getElementById('sidebar-avatar').className = 'w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0';
+        document.getElementById('sidebar-user-name').textContent = 'Admin Laboratorium';
+        document.getElementById('sidebar-user-role').textContent = 'Admin / Teknisi Lab';
+        document.getElementById('sidebar-user-role').className = 'text-[11px] text-emerald-400 font-medium truncate';
+      } else {
+        btnBorrower.className = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white shadow-xs transition-all';
+        btnAdmin.className = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+        mobLabel.textContent = 'Peminjam';
+        document.getElementById('sidebar-avatar').textContent = 'PM';
+        document.getElementById('sidebar-avatar').className = 'w-8 h-8 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0';
+        document.getElementById('sidebar-user-name').textContent = 'Dimas Pratama';
+        document.getElementById('sidebar-user-role').textContent = 'Peminjam (Mahasiswa/Dosen)';
+        document.getElementById('sidebar-user-role').className = 'text-[11px] text-blue-300 font-medium truncate';
+      }
+    }
+
+    function renderApp() {
+      renderSidebar();
+      renderNotifications();
+      const main = document.getElementById('main-content');
+      if (charts.util) { charts.util.destroy(); charts.util = null; }
+      if (charts.cond) { charts.cond.destroy(); charts.cond = null; }
+
+      switch (state.currentPage) {
+        case 'dashboard': main.innerHTML = renderDashboard(); initDashboardCharts(); break;
+        case 'booking': main.innerHTML = renderBookingPage(); break;
+        case 'inventaris': main.innerHTML = renderInventarisPage(); break;
+        case 'tickets': main.innerHTML = renderTicketsPage(); break;
+        case 'maintenance': main.innerHTML = renderMaintenancePage(); break;
+        case 'rooms': main.innerHTML = renderRoomsPage(); break;
+        default: main.innerHTML = renderDashboard(); initDashboardCharts();
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 7. HALAMAN 1: DASHBOARD OVERVIEW
+    // =========================================================================
+    function renderDashboard() {
+      const todayStr = formatDateISO(new Date());
+      const monday = getMonday(new Date());
+      const nextWeek = addDays(monday, 7);
+
+      const totalAssets = state.assets.filter(a => a.condition !== 'Hilang').length;
+      const borrowedToday = state.bookings.filter(b => b.date === todayStr && b.status === 'Disetujui').length;
+      const openTickets = state.tickets.filter(t => t.status !== 'Resolved').length;
+      const maintThisWeek = state.maintenance.filter(m => {
+        if (m.status === 'Selesai') return false;
+        const d = new Date(m.date);
+        return d <= nextWeek;
+      }).length;
+
+      const pendingBookings = state.bookings.filter(b => b.status === 'Pending');
+
+      return `
+        <div class="space-y-6">
+          <!-- Header -->
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Dashboard Overview</h1>
+              <p class="text-sm text-slate-500 mt-0.5">Ringkasan operasional laboratorium, ketersediaan aset, dan perawatan berkala.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openScanQrModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-sm font-semibold text-slate-700 flex items-center gap-2 transition-colors">
+                <i data-lucide="qr-code" class="w-4 h-4"></i> Scan / Cek QR
+              </button>
+              <button onclick="openTicketModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-sm font-semibold text-slate-700 flex items-center gap-2 transition-colors">
+                <i data-lucide="alert-triangle" class="w-4 h-4"></i> Lapor Kerusakan
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Kartu Statistik -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div onclick="navigate('inventaris')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-blue-300 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Aset Aktif</span>
+                <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center"><i data-lucide="boxes" class="w-4 h-4"></i></div>
+              </div>
+              <div class="mt-3 text-3xl font-extrabold text-slate-900">${totalAssets}</div>
+              <div class="mt-1 text-xs text-emerald-600 font-medium">${state.assets.filter(a => a.condition === 'Baik').length} kondisi baik</div>
+            </div>
+
+            <div onclick="navigate('booking')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-blue-300 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Sedang Dipinjam Hari Ini</span>
+                <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="calendar-clock" class="w-4 h-4"></i></div>
+              </div>
+              <div class="mt-3 text-3xl font-extrabold text-slate-900">${borrowedToday}</div>
+              <div class="mt-1 text-xs text-blue-600 font-medium">${pendingBookings.length} menunggu persetujuan</div>
+            </div>
+
+            <div onclick="navigate('tickets')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-red-300 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Tiket Kerusakan Terbuka</span>
+                <div class="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><i data-lucide="wrench" class="w-4 h-4"></i></div>
+              </div>
+              <div class="mt-3 text-3xl font-extrabold text-slate-900">${openTickets}</div>
+              <div class="mt-1 text-xs text-red-600 font-medium">${state.tickets.filter(t => t.urgency === 'Tinggi/Kritis' && t.status !== 'Resolved').length} prioritas kritis</div>
+            </div>
+
+            <div onclick="navigate('maintenance')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Jadwal Maintenance</span>
+                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="calendar-check-2" class="w-4 h-4"></i></div>
+              </div>
+              <div class="mt-3 text-3xl font-extrabold text-slate-900">${maintThisWeek}</div>
+              <div class="mt-1 text-xs text-amber-600 font-medium">Jatuh tempo minggu ini / terlambat</div>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900">Tingkat Utilisasi Ruang Lab</h2>
+                  <p class="text-xs text-slate-500">Jumlah sesi peminjaman aktif per laboratorium</p>
+                </div>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Minggu Ini</span>
+              </div>
+              <div class="h-64 relative">
+                <canvas id="chart-utilization"></canvas>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+              <div class="mb-4">
+                <h2 class="text-base font-bold text-slate-900">Proporsi Kondisi Aset</h2>
+                <p class="text-xs text-slate-500">Status fisik seluruh inventaris</p>
+              </div>
+              <div class="h-52 relative flex items-center justify-center">
+                <canvas id="chart-condition"></canvas>
+              </div>
+              <div class="mt-4 grid grid-cols-3 gap-2 text-center">
+                <div class="bg-emerald-50 rounded-xl p-2">
+                  <div class="text-sm font-bold text-emerald-700">${state.assets.filter(a => a.condition === 'Baik').length}</div>
+                  <div class="text-[11px] text-emerald-600 font-medium">Baik</div>
+                </div>
+                <div class="bg-amber-50 rounded-xl p-2">
+                  <div class="text-sm font-bold text-amber-700">${state.assets.filter(a => a.condition === 'Perlu Kalibrasi').length}</div>
+                  <div class="text-[11px] text-amber-600 font-medium">Kalibrasi</div>
+                </div>
+                <div class="bg-red-50 rounded-xl p-2">
+                  <div class="text-sm font-bold text-red-700">${state.assets.filter(a => a.condition === 'Rusak').length}</div>
+                  <div class="text-[11px] text-red-600 font-medium">Rusak</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Row: Menunggu Persetujuan & Aktivitas Terbaru -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900">Menunggu Persetujuan</h2>
+                  <p class="text-xs text-slate-500">${state.role === 'admin' ? 'Tinjau dan setujui pengajuan peminjaman ruang atau alat' : 'Daftar pengajuan yang sedang ditinjau Admin'}</p>
+                </div>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">${pendingBookings.length} Pending</span>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${pendingBookings.length === 0 ? `
+                  <div class="p-8 text-center text-sm text-slate-500">Semua pengajuan peminjaman sudah diproses.</div>
+                ` : pendingBookings.map(b => `
+                  <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${escapeHtml(b.targetType)}</span>
+                        <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(b.targetName)}</span>
+                      </div>
+                      <div class="text-xs text-slate-600 mt-1">${escapeHtml(b.purpose)} • <b>${escapeHtml(b.borrower)}</b></div>
+                      <div class="text-xs text-slate-500 mt-1 flex items-center gap-3">
+                        <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5"></i>${formatDateID(b.date)}</span>
+                        <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${b.startTime} - ${b.endTime}</span>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      ${state.role === 'admin' ? `
+                        <button onclick="updateBookingStatus('${b.id}', 'Disetujui')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors">
+                          <i data-lucide="check" class="w-3.5 h-3.5"></i> Setujui
+                        </button>
+                        <button onclick="updateBookingStatus('${b.id}', 'Ditolak')" class="px-3 py-1.5 rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-600 text-xs font-semibold flex items-center gap-1 transition-colors">
+                          <i data-lucide="x" class="w-3.5 h-3.5"></i> Tolak
+                        </button>
+                      ` : `
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${getBadgeColor('booking', 'Pending')}">Menunggu Admin</span>
+                      `}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Aktivitas Terbaru -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100">
+                <h2 class="text-base font-bold text-slate-900">Aktivitas Terbaru</h2>
+                <p class="text-xs text-slate-500">Log perubahan & transaksi terkini</p>
+              </div>
+              <div class="p-4 space-y-4">
+                ${state.activities.slice(0, 6).map(act => `
+                  <div class="flex items-start gap-3">
+                    <div class="w-2 h-2 mt-1.5 rounded-full shrink-0 ${act.type === 'ticket' ? 'bg-red-500' : act.type === 'maintenance' ? 'bg-amber-500' : act.type === 'approve' ? 'bg-emerald-500' : 'bg-blue-500'}"></div>
+                    <div class="min-w-0">
+                      <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(act.text)}</p>
+                      <span class="text-[11px] text-slate-400">${escapeHtml(act.time)}</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function initDashboardCharts() {
+      const utilCtx = document.getElementById('chart-utilization');
+      if (utilCtx && typeof Chart !== 'undefined') {
+        const labels = state.rooms.map(r => r.shortName);
+        const counts = state.rooms.map(r =>
+          state.bookings.filter(b => b.targetId === r.id && b.status !== 'Ditolak').length
+        );
+        charts.util = new Chart(utilCtx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Sesi Peminjaman',
+              data: counts,
+              backgroundColor: ['#0F172A', '#3B82F6', '#10B981', '#64748B'],
+              borderRadius: 8,
+              barThickness: 34
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 }, grid: { color: '#F1F5F9' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+
+      const condCtx = document.getElementById('chart-condition');
+      if (condCtx && typeof Chart !== 'undefined') {
+        const baik = state.assets.filter(a => a.condition === 'Baik').length;
+        const kalib = state.assets.filter(a => a.condition === 'Perlu Kalibrasi').length;
+        const rusak = state.assets.filter(a => a.condition === 'Rusak').length;
+        charts.cond = new Chart(condCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['Baik', 'Perlu Kalibrasi', 'Rusak'],
+            datasets: [{
+              data: [baik, kalib, rusak],
+              backgroundColor: ['#10B981', '#F59E0B', '#EF4444'],
+              borderWidth: 2,
+              borderColor: '#FFFFFF'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '68%',
+            plugins: { legend: { display: false } }
+          }
+        });
+      }
+    }
+
+    function updateBookingStatus(id, newStatus) {
+      const b = state.bookings.find(x => x.id === id);
+      if (!b) return;
+      if (newStatus === 'Disetujui') {
+        // Cek ulang anti-bentrok sebelum menyetujui
+        const conflict = checkScheduleConflict(b.targetId, b.date, b.startTime, b.endTime);
+        if (conflict) {
+          showToast(`Tidak dapat menyetujui! Bentrok dengan ${conflict.type} (${conflict.time}).`, 'error');
+          return;
+        }
+      }
+      b.status = newStatus;
+      addActivity(`Admin mengubah status peminjaman ${b.targetName} (${b.borrower}) menjadi ${newStatus}`, newStatus === 'Disetujui' ? 'approve' : 'ticket');
+      saveState();
+      showToast(`Peminjaman berhasil ${newStatus === 'Disetujui' ? 'disetujui' : 'ditolak'}.`, newStatus === 'Disetujui' ? 'success' : 'warning');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 8. HALAMAN 2: KALENDER BOOKING LAB & RUANG
+    // =========================================================================
+    function renderBookingPage() {
+      const today = new Date();
+      const todayStr = formatDateISO(today);
+      const monday = getMonday(today);
+      const weekDays = Array.from({ length: 7 }, (_, i) => formatDateISO(addDays(monday, i)));
+
+      // Gabungkan booking + maintenance sebagai event kalender
+      let events = [
+        ...state.bookings.map(b => ({
+          id: b.id,
+          source: 'booking',
+          targetId: b.targetId,
+          targetName: b.targetName,
+          targetType: b.targetType,
+          date: b.date,
+          startTime: b.startTime,
+          endTime: b.endTime,
+          title: b.purpose,
+          who: b.borrower,
+          status: b.status
+        })),
+        ...state.maintenance.filter(m => m.status !== 'Selesai').map(m => ({
+          id: m.id,
+          source: 'maintenance',
+          targetId: m.targetId,
+          targetName: m.targetName,
+          targetType: m.targetType,
+          date: m.date,
+          startTime: m.startTime,
+          endTime: m.endTime,
+          title: `Maintenance: ${m.type}`,
+          who: m.technician,
+          status: 'Maintenance'
+        }))
+      ];
+
+      if (calendarFilterRoom !== 'all') {
+        events = events.filter(e => e.targetId === calendarFilterRoom);
+      }
+      if (calendarFilterStatus !== 'all') {
+        events = events.filter(e => e.status === calendarFilterStatus);
+      }
+
+      events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Kalender Booking Lab & Ruang</h1>
+              <p class="text-sm text-slate-500 mt-0.5">Jadwal terpadu dengan validasi anti-bentrok otomatis terhadap peminjaman & maintenance.</p>
+            </div>
+            <button onclick="openBookingModal()" class="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors">
+              <i data-lucide="plus" class="w-4 h-4"></i> Ajukan Peminjaman
+            </button>
+          </div>
+
+          <!-- Controls & Filter -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <select onchange="calendarFilterRoom=this.value; renderApp();" class="text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500 font-medium text-slate-700">
+                <option value="all" ${calendarFilterRoom === 'all' ? 'selected' : ''}>Semua Lab & Alat</option>
+                <optgroup label="Ruang / Laboratorium">
+                  ${state.rooms.map(r => `<option value="${r.id}" ${calendarFilterRoom === r.id ? 'selected' : ''}>${escapeHtml(r.shortName)}</option>`).join('')}
+                </optgroup>
+                <optgroup label="Aset / Alat">
+                  ${state.assets.map(a => `<option value="${a.code}" ${calendarFilterRoom === a.code ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
+                </optgroup>
+              </select>
+
+              <select onchange="calendarFilterStatus=this.value; renderApp();" class="text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500 font-medium text-slate-700">
+                <option value="all" ${calendarFilterStatus === 'all' ? 'selected' : ''}>Semua Status</option>
+                <option value="Disetujui" ${calendarFilterStatus === 'Disetujui' ? 'selected' : ''}>Disetujui</option>
+                <option value="Pending" ${calendarFilterStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+                <option value="Maintenance" ${calendarFilterStatus === 'Maintenance' ? 'selected' : ''}>Maintenance</option>
+                <option value="Ditolak" ${calendarFilterStatus === 'Ditolak' ? 'selected' : ''}>Ditolak</option>
+              </select>
+            </div>
+
+            <!-- View Mode Switch -->
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl self-start">
+              <button onclick="calendarMode='week'; renderApp();" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${calendarMode === 'week' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Mingguan</button>
+              <button onclick="calendarMode='day'; renderApp();" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${calendarMode === 'day' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Harian</button>
+              <button onclick="calendarMode='list'; renderApp();" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${calendarMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Daftar</button>
+            </div>
+          </div>
+
+          <!-- Calendar Content -->
+          ${calendarMode === 'week' ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+              ${weekDays.map(d => {
+                const dayEvs = events.filter(e => e.date === d);
+                const isToday = d === todayStr;
+                return `
+                  <div class="bg-white rounded-2xl border ${isToday ? 'border-blue-500 ring-2 ring-blue-500/10' : 'border-slate-200/80'} overflow-hidden flex flex-col min-h-[220px]">
+                    <div class="px-3 py-2.5 border-b ${isToday ? 'bg-blue-50 border-blue-100' : 'bg-slate-50 border-slate-100'} flex items-center justify-between">
+                      <span class="text-xs font-bold ${isToday ? 'text-blue-700' : 'text-slate-700'}">${formatDayShort(d)}</span>
+                      ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-600 text-white">Hari Ini</span>` : ''}
+                    </div>
+                    <div class="p-2.5 space-y-2 flex-1">
+                      ${dayEvs.length === 0 ? `<div class="text-[11px] text-slate-400 text-center py-6">Tersedia</div>` : dayEvs.map(ev => `
+                        <div class="p-2 rounded-xl border text-[11px] leading-snug ${ev.status === 'Disetujui' ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : ev.status === 'Pending' ? 'bg-amber-50/70 border-amber-200 text-amber-900' : ev.status === 'Maintenance' ? 'bg-blue-50/70 border-blue-200 text-blue-900' : 'bg-red-50/70 border-red-200 text-red-900'}">
+                          <div class="font-bold flex items-center justify-between gap-1">
+                            <span>${ev.startTime}–${ev.endTime}</span>
+                            <span class="text-[9px] uppercase">${ev.status === 'Disetujui' ? 'OK' : ev.status}</span>
+                          </div>
+                          <div class="font-semibold mt-0.5 line-clamp-2">${escapeHtml(ev.targetName)}</div>
+                          <div class="text-[10px] opacity-80 truncate mt-0.5">${escapeHtml(ev.title)}</div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : calendarMode === 'day' ? `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="font-bold text-slate-900">Jadwal Hari Ini — ${formatDateID(todayStr)}</div>
+                <span class="text-xs font-semibold text-slate-500">${events.filter(e => e.date === todayStr).length} agenda</span>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${events.filter(e => e.date === todayStr).length === 0 ? `
+                  <div class="p-10 text-center text-sm text-slate-500">Tidak ada jadwal peminjaman atau maintenance hari ini. Semua ruang tersedia.</div>
+                ` : events.filter(e => e.date === todayStr).map(ev => `
+                  <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-4">
+                      <div class="w-24 shrink-0 font-bold text-sm text-slate-900">${ev.startTime} – ${ev.endTime}</div>
+                      <div>
+                        <div class="font-bold text-sm text-slate-900">${escapeHtml(ev.targetName)}</div>
+                        <div class="text-xs text-slate-600 mt-0.5">${escapeHtml(ev.title)} • ${escapeHtml(ev.who)}</div>
+                      </div>
+                    </div>
+                    <span class="self-start sm:self-center text-xs font-semibold px-2.5 py-1 rounded-full border ${getBadgeColor('booking', ev.status)}">${escapeHtml(ev.status)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[700px]">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <th class="px-5 py-3.5">Tanggal & Waktu</th>
+                    <th class="px-5 py-3.5">Ruang / Alat</th>
+                    <th class="px-5 py-3.5">Keperluan</th>
+                    <th class="px-5 py-3.5">Peminjam / Teknisi</th>
+                    <th class="px-5 py-3.5">Status</th>
+                    ${state.role === 'admin' ? `<th class="px-5 py-3.5 text-right">Aksi</th>` : ''}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${events.map(ev => `
+                    <tr class="hover:bg-slate-50/70">
+                      <td class="px-5 py-3.5 whitespace-nowrap">
+                        <div class="font-semibold text-slate-900">${formatDateID(ev.date)}</div>
+                        <div class="text-xs text-slate-500">${ev.startTime} - ${ev.endTime}</div>
+                      </td>
+                      <td class="px-5 py-3.5 font-medium text-slate-900">${escapeHtml(ev.targetName)}</td>
+                      <td class="px-5 py-3.5 text-slate-600">${escapeHtml(ev.title)}</td>
+                      <td class="px-5 py-3.5 text-slate-600">${escapeHtml(ev.who)}</td>
+                      <td class="px-5 py-3.5"><span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${getBadgeColor('booking', ev.status)}">${escapeHtml(ev.status)}</span></td>
+                      ${state.role === 'admin' ? `
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                          ${ev.source === 'booking' && ev.status === 'Pending' ? `
+                            <button onclick="updateBookingStatus('${ev.id}', 'Disetujui')" class="text-xs font-semibold text-emerald-600 hover:underline mr-2">Setujui</button>
+                            <button onclick="updateBookingStatus('${ev.id}', 'Ditolak')" class="text-xs font-semibold text-red-600 hover:underline">Tolak</button>
+                          ` : '<span class="text-xs text-slate-400">-</span>'}
+                        </td>
+                      ` : ''}
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. HALAMAN 3: INVENTARIS & QR CODE ASET
+    // =========================================================================
+    function renderInventarisPage() {
+      const categories = [...new Set(state.assets.map(a => a.category))];
+      let filtered = state.assets.filter(a => {
+        const q = invSearch.trim().toLowerCase();
+        const matchQ = !q || a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q);
+        const matchCat = invFilterCat === 'all' || a.category === invFilterCat;
+        const matchRoom = invFilterRoom === 'all' || a.roomId === invFilterRoom;
+        const matchCond = invFilterCond === 'all' || a.condition === invFilterCond;
+        return matchQ && matchCat && matchRoom && matchCond;
+      });
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Inventaris & QR Code Aset</h1>
+              <p class="text-sm text-slate-500 mt-0.5">Kelola kondisi alat, riwayat kalibrasi, serta cetak label QR code inventaris.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openScanQrModal()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold flex items-center gap-2">
+                <i data-lucide="scan-line" class="w-4 h-4"></i> Scan / Cek QR
+              </button>
+              ${state.role === 'admin' ? `
+                <button onclick="openAddAssetModal()" class="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Tambah Aset
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- Filter Bar -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <input type="text" value="${escapeHtml(invSearch)}" oninput="invSearch=this.value; renderApp();" placeholder="Cari nama atau kode aset..." class="text-sm bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 outline-none focus:border-blue-500" />
+            <select onchange="invFilterCat=this.value; renderApp();" class="text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500">
+              <option value="all" ${invFilterCat === 'all' ? 'selected' : ''}>Semua Kategori</option>
+              ${categories.map(c => `<option value="${escapeHtml(c)}" ${invFilterCat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+            </select>
+            <select onchange="invFilterRoom=this.value; renderApp();" class="text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500">
+              <option value="all" ${invFilterRoom === 'all' ? 'selected' : ''}>Semua Lokasi Lab</option>
+              ${state.rooms.map(r => `<option value="${r.id}" ${invFilterRoom === r.id ? 'selected' : ''}>${escapeHtml(r.shortName)}</option>`).join('')}
+            </select>
+            <select onchange="invFilterCond=this.value; renderApp();" class="text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500">
+              <option value="all" ${invFilterCond === 'all' ? 'selected' : ''}>Semua Kondisi</option>
+              <option value="Baik" ${invFilterCond === 'Baik' ? 'selected' : ''}>Baik</option>
+              <option value="Perlu Kalibrasi" ${invFilterCond === 'Perlu Kalibrasi' ? 'selected' : ''}>Perlu Kalibrasi</option>
+              <option value="Rusak" ${invFilterCond === 'Rusak' ? 'selected' : ''}>Rusak</option>
+              <option value="Hilang" ${invFilterCond === 'Hilang' ? 'selected' : ''}>Hilang</option>
+            </select>
+          </div>
+
+          <!-- Assets Table -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[900px]">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <th class="px-5 py-3.5">Kode Aset</th>
+                  <th class="px-5 py-3.5">Nama Aset</th>
+                  <th class="px-5 py-3.5">Kategori</th>
+                  <th class="px-5 py-3.5">Lokasi</th>
+                  <th class="px-5 py-3.5">Kondisi</th>
+                  <th class="px-5 py-3.5">Status</th>
+                  <th class="px-5 py-3.5">Terakhir Kalibrasi</th>
+                  <th class="px-5 py-3.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-sm">
+                ${filtered.length === 0 ? `
+                  <tr><td colspan="8" class="p-8 text-center text-slate-500">Tidak ada aset yang sesuai dengan filter.</td></tr>
+                ` : filtered.map(a => `
+                  <tr class="hover:bg-slate-50/70 transition-colors">
+                    <td class="px-5 py-3.5 font-mono text-xs font-bold text-slate-700">${escapeHtml(a.code)}</td>
+                    <td class="px-5 py-3.5">
+                      <button onclick="openAssetDrawer('${a.code}')" class="font-semibold text-slate-900 hover:text-blue-600 text-left">${escapeHtml(a.name)}</button>
+                    </td>
+                    <td class="px-5 py-3.5 text-slate-600">${escapeHtml(a.category)}</td>
+                    <td class="px-5 py-3.5 text-slate-600">${escapeHtml(getRoomName(a.roomId))}</td>
+                    <td class="px-5 py-3.5"><span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${getBadgeColor('condition', a.condition)}">${escapeHtml(a.condition)}</span></td>
+                    <td class="px-5 py-3.5"><span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${getBadgeColor('availability', a.availability)}">${escapeHtml(a.availability)}</span></td>
+                    <td class="px-5 py-3.5 text-slate-600 whitespace-nowrap">${formatDateID(a.lastCalibration)}</td>
+                    <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1">
+                      <button onclick="openQrModal('${a.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold inline-flex items-center gap-1" title="Lihat & Cetak QR Code">
+                        <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> QR
+                      </button>
+                      <button onclick="openAssetDrawer('${a.code}')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1">
+                        Detail
+                      </button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. HALAMAN 4: TIKET PELAPORAN KERUSAKAN
+    // =========================================================================
+    function renderTicketsPage() {
+      const filtered = ticketFilterStatus === 'all'
+        ? state.tickets
+        : state.tickets.filter(t => t.status === ticketFilterStatus);
+
+      const cols = ['Open', 'In Progress', 'Resolved'];
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Tiket Pelaporan Kerusakan</h1>
+              <p class="text-sm text-slate-500 mt-0.5">Lacak laporan kerusakan alat dari status Open hingga selesai diperbaiki (Resolved).</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+                <button onclick="ticketViewMode='kanban'; renderApp();" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${ticketViewMode === 'kanban' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600'}">Kanban</button>
+                <button onclick="ticketViewMode='list'; renderApp();" class="px-3 py-1.5 text-xs font-semibold rounded-lg ${ticketViewMode === 'list' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600'}">List</button>
+              </div>
+              <button onclick="openTicketModal()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-2">
+                <i data-lucide="plus" class="w-4 h-4"></i> Buat Tiket
+              </button>
+            </div>
+          </div>
+
+          ${ticketViewMode === 'kanban' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              ${cols.map(status => {
+                const items = state.tickets.filter(t => t.status === status);
+                const headColor = status === 'Open' ? 'bg-red-500' : status === 'In Progress' ? 'bg-amber-500' : 'bg-emerald-500';
+                return `
+                  <div class="bg-slate-100/80 rounded-2xl p-3.5 border border-slate-200/70 flex flex-col gap-3">
+                    <div class="flex items-center justify-between px-1">
+                      <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full ${headColor}"></span>
+                        <span class="text-sm font-bold text-slate-800">${status}</span>
+                      </div>
+                      <span class="text-xs font-bold bg-white px-2 py-0.5 rounded-full text-slate-600 border border-slate-200">${items.length}</span>
+                    </div>
+                    <div class="space-y-3">
+                      ${items.length === 0 ? `<div class="text-xs text-slate-400 text-center py-8 bg-white/60 rounded-xl border border-dashed border-slate-300">Tidak ada tiket</div>` : items.map(t => renderTicketCard(t)).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="flex gap-2 flex-wrap">
+              ${['all', 'Open', 'In Progress', 'Resolved'].map(s => `
+                <button onclick="ticketFilterStatus='${s}'; renderApp();" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${ticketFilterStatus === s ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                  ${s === 'all' ? 'Semua' : s}
+                </button>
+              `).join('')}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${filtered.map(t => renderTicketCard(t)).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderTicketCard(t) {
+      return `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-bold text-slate-500">${escapeHtml(t.id)} • ${escapeHtml(t.assetCode)}</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${getBadgeColor('urgency', t.urgency)}">${escapeHtml(t.urgency)}</span>
+          </div>
+          <div>
+            <div class="font-bold text-sm text-slate-900">${escapeHtml(t.assetName)}</div>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">${escapeHtml(t.description)}</p>
+          </div>
+          ${t.photo ? `<img src="${t.photo}" alt="Foto kerusakan" class="w-full h-36 object-cover rounded-xl border border-slate-200" />` : ''}
+          ${t.techNote ? `
+            <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-2.5 text-xs text-blue-900">
+              <span class="font-bold">Catatan Teknisi:</span> ${escapeHtml(t.techNote)}
+            </div>
+          ` : ''}
+          <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+            <span>Oleh: <b>${escapeHtml(t.reporter)}</b></span>
+            <span>${formatDateID(t.createdAt)}</span>
+          </div>
+          ${state.role === 'admin' ? `
+            <div class="flex items-center gap-2 pt-1">
+              <select onchange="updateTicketStatus('${t.id}', this.value)" class="flex-1 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none">
+                <option value="Open" ${t.status === 'Open' ? 'selected' : ''}>Open</option>
+                <option value="In Progress" ${t.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+                <option value="Resolved" ${t.status === 'Resolved' ? 'selected' : ''}>Resolved (Selesai)</option>
+              </select>
+              <button onclick="openTicketNoteModal('${t.id}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700" title="Tambah Catatan Teknisi">Catatan</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function updateTicketStatus(ticketId, newStatus) {
+      const t = state.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      t.status = newStatus;
+      if (newStatus === 'Resolved') {
+        const asset = state.assets.find(a => a.code === t.assetCode);
+        if (asset) {
+          asset.condition = 'Baik';
+          asset.availability = 'Tersedia';
+          asset.history.unshift({
+            date: formatDateISO(new Date()),
+            type: 'Perbaikan',
+            technician: 'Admin / Teknisi Lab',
+            note: `Tiket ${t.id} selesai: ${t.techNote || t.description}`
+          });
+        }
+        showToast(`Tiket ${t.id} selesai! Kondisi ${t.assetName} otomatis diperbarui menjadi Baik.`, 'success');
+      } else {
+        showToast(`Status tiket ${t.id} diubah menjadi ${newStatus}.`, 'info');
+      }
+      addActivity(`Status tiket ${t.id} (${t.assetName}) diubah ke ${newStatus}`, 'ticket');
+      saveState();
+      renderApp();
+    }
+
+    // =========================================================================
+    // 11. HALAMAN 5: JADWAL MAINTENANCE & KALIBRASI BERKALA
+    // =========================================================================
+    function getMaintenanceBadge(m) {
+      if (m.status === 'Selesai') {
+        return { label: 'Selesai', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+      }
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const target = new Date(m.date); target.setHours(0, 0, 0, 0);
+      const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return { label: 'Terlambat', cls: 'bg-red-50 text-red-700 border-red-200' };
+      if (diffDays <= 7) return { label: 'Jatuh Tempo < 7 Hari', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+      return { label: 'Terjadwal', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+    }
+
+    function renderMaintenancePage() {
+      const sorted = [...state.maintenance].sort((a, b) => {
+        if (a.status === 'Selesai' && b.status !== 'Selesai') return 1;
+        if (a.status !== 'Selesai' && b.status === 'Selesai') return -1;
+        return a.date.localeCompare(b.date);
+      });
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Jadwal Maintenance & Kalibrasi</h1>
+              <p class="text-sm text-slate-500 mt-0.5">Jadwal perawatan rutin yang otomatis memblokir slot di Kalender Booking.</p>
+            </div>
+            ${state.role === 'admin' ? `
+              <button onclick="openMaintenanceModal()" class="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2">
+                <i data-lucide="plus" class="w-4 h-4"></i> Tambah Jadwal
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[820px]">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <th class="px-5 py-3.5">Status / Pengingat</th>
+                  <th class="px-5 py-3.5">Ruang / Aset</th>
+                  <th class="px-5 py-3.5">Jenis</th>
+                  <th class="px-5 py-3.5">Jadwal</th>
+                  <th class="px-5 py-3.5">Teknisi</th>
+                  <th class="px-5 py-3.5">Catatan</th>
+                  ${state.role === 'admin' ? `<th class="px-5 py-3.5 text-right">Aksi</th>` : ''}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-sm">
+                ${sorted.map(m => {
+                  const badge = getMaintenanceBadge(m);
+                  return `
+                    <tr class="hover:bg-slate-50/70">
+                      <td class="px-5 py-3.5 whitespace-nowrap">
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${badge.cls}">${badge.label}</span>
+                      </td>
+                      <td class="px-5 py-3.5 font-semibold text-slate-900">${escapeHtml(m.targetName)}</td>
+                      <td class="px-5 py-3.5 text-slate-600">${escapeHtml(m.type)}</td>
+                      <td class="px-5 py-3.5 whitespace-nowrap">
+                        <div class="font-medium text-slate-900">${formatDateID(m.date)}</div>
+                        <div class="text-xs text-slate-500">${m.startTime} - ${m.endTime}</div>
+                      </td>
+                      <td class="px-5 py-3.5 text-slate-600">${escapeHtml(m.technician)}</td>
+                      <td class="px-5 py-3.5 text-xs text-slate-500 max-w-xs">${escapeHtml(m.notes)}</td>
+                      ${state.role === 'admin' ? `
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                          ${m.status !== 'Selesai' ? `
+                            <button onclick="completeMaintenance('${m.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1">
+                              <i data-lucide="check" class="w-3.5 h-3.5"></i> Tandai Selesai
+                            </button>
+                          ` : `<span class="text-xs text-emerald-600 font-semibold">Tercatat</span>`}
+                        </td>
+                      ` : ''}
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function completeMaintenance(id) {
+      const m = state.maintenance.find(x => x.id === id);
+      if (!m) return;
+      m.status = 'Selesai';
+      const todayStr = formatDateISO(new Date());
+      if (m.targetType === 'Alat') {
+        const asset = state.assets.find(a => a.code === m.targetId);
+        if (asset) {
+          asset.lastCalibration = todayStr;
+          if (asset.condition === 'Perlu Kalibrasi') asset.condition = 'Baik';
+          asset.history.unshift({
+            date: todayStr,
+            type: m.type,
+            technician: m.technician,
+            note: m.notes || `${m.type} berkala selesai.`
+          });
+        }
+      }
+      // Jadwalkan perawatan berikutnya 90 hari lagi
+      const nextDate = formatDateISO(addDays(new Date(), 90));
+      state.maintenance.push({
+        id: uid('MNT'),
+        targetType: m.targetType,
+        targetId: m.targetId,
+        targetName: m.targetName,
+        type: m.type,
+        date: nextDate,
+        startTime: m.startTime,
+        endTime: m.endTime,
+        technician: m.technician,
+        notes: `Jadwal ${m.type.toLowerCase()} berkala berikutnya (otomatis).`,
+        status: 'Terjadwal'
+      });
+      addActivity(`Maintenance ${m.targetName} selesai. Jadwal berikutnya otomatis dibuat (${formatDateID(nextDate)}).`, 'maintenance');
+      saveState();
+      showToast(`Selesai! Riwayat aset diperbarui & jadwal berikutnya dibuat (${formatDateID(nextDate)}).`, 'success');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 12. HALAMAN 6: DATA MASTER LAB & RUANG (KHUSUS ADMIN)
+    // =========================================================================
+    function renderRoomsPage() {
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Data Master Lab & Ruang</h1>
+              <p class="text-sm text-slate-500 mt-0.5">Kelola daftar laboratorium, kapasitas, penanggung jawab, dan fasilitas utama.</p>
+            </div>
+            <button onclick="openAddRoomModal()" class="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2">
+              <i data-lucide="plus" class="w-4 h-4"></i> Tambah Ruangan
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${state.rooms.map(r => {
+              const assetCount = state.assets.filter(a => a.roomId === r.id).length;
+              return `
+                <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <span class="font-mono text-[11px] font-bold text-slate-400">${escapeHtml(r.id)} • ${escapeHtml(r.location)}</span>
+                      <h3 class="text-lg font-bold text-slate-900 mt-0.5">${escapeHtml(r.name)}</h3>
+                    </div>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">${escapeHtml(r.status)}</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3 text-center">
+                    <div>
+                      <div class="text-lg font-extrabold text-slate-900">${r.capacity}</div>
+                      <div class="text-[11px] text-slate-500">Kapasitas</div>
+                    </div>
+                    <div>
+                      <div class="text-lg font-extrabold text-blue-600">${assetCount}</div>
+                      <div class="text-[11px] text-slate-500">Total Aset</div>
+                    </div>
+                    <div>
+                      <div class="text-lg font-extrabold text-slate-900">${state.bookings.filter(b => b.targetId === r.id && b.status === 'Disetujui').length}</div>
+                      <div class="text-[11px] text-slate-500">Booking Aktif</div>
+                    </div>
+                  </div>
+                  <div class="text-xs text-slate-600">
+                    <span class="font-semibold text-slate-800">Penanggung Jawab:</span> ${escapeHtml(r.pic)}
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${r.facilities.map(f => `<span class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">${escapeHtml(f)}</span>`).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 13. MODALS & DRAWERS
+    // =========================================================================
+    function closeModal() {
+      document.getElementById('modal-root').innerHTML = '';
+    }
+
+    function openModalShell(title, bodyHtml, maxWidth = 'max-w-lg') {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs fade-in" onclick="if(event.target===this) closeModal()">
+          <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900">${title}</h3>
+              <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+      lucide.createIcons({ nodes: [document.getElementById('modal-root')] });
+    }
+
+    // --- Modal Ajukan Peminjaman (Dengan Validasi Anti-Bentrok Real-time) ---
+    function openBookingModal(prefillType = 'Ruang', prefillId = '') {
+      const todayStr = formatDateISO(new Date());
+      openModalShell('Ajukan Peminjaman Lab / Alat', `
+        <form id="booking-form" onsubmit="submitBooking(event)" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Tipe Peminjaman</label>
+              <select id="bk-type" onchange="updateBookingTargetOptions(); validateBookingConflictUI();" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500">
+                <option value="Ruang" ${prefillType === 'Ruang' ? 'selected' : ''}>Ruang / Lab</option>
+                <option value="Alat" ${prefillType === 'Alat' ? 'selected' : ''}>Alat / Aset</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Ruang / Alat</label>
+              <select id="bk-target" onchange="validateBookingConflictUI()" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500"></select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+              <input id="bk-date" type="date" value="${todayStr}" required onchange="validateBookingConflictUI()" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Mulai</label>
+              <input id="bk-start" type="time" value="10:00" required onchange="validateBookingConflictUI()" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Selesai</label>
+              <input id="bk-end" type="time" value="12:00" required onchange="validateBookingConflictUI()" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <!-- Area Peringatan Anti-Bentrok -->
+          <div id="bk-conflict-box" class="hidden rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"></div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Peminjam</label>
+              <input id="bk-borrower" type="text" required value="${state.role === 'admin' ? 'Admin Laboratorium' : 'Dimas Pratama (Mahasiswa)'}" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Peserta</label>
+              <input id="bk-participants" type="number" min="1" value="1" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tujuan Penggunaan / Mata Kuliah</label>
+            <input id="bk-purpose" type="text" required placeholder="Contoh: Praktikum Basis Data / Penelitian Tugas Akhir" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-blue-500" />
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">Batal</button>
+            <button id="bk-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors">Ajukan Peminjaman</button>
+          </div>
+        </form>
+      `);
+      updateBookingTargetOptions(prefillId);
+      validateBookingConflictUI();
+    }
+
+    function updateBookingTargetOptions(prefillId = '') {
+      const type = document.getElementById('bk-type').value;
+      const sel = document.getElementById('bk-target');
+      if (type === 'Ruang') {
+        sel.innerHTML = state.rooms.map(r => `<option value="${r.id}" ${prefillId === r.id ? 'selected' : ''}>${escapeHtml(r.shortName)}</option>`).join('');
+      } else {
+        sel.innerHTML = state.assets.map(a => `<option value="${a.code}" ${prefillId === a.code ? 'selected' : ''}>${escapeHtml(a.name)} (${a.code})</option>`).join('');
+      }
+    }
+
+    function validateBookingConflictUI() {
+      const targetId = document.getElementById('bk-target').value;
+      const date = document.getElementById('bk-date').value;
+      const startTime = document.getElementById('bk-start').value;
+      const endTime = document.getElementById('bk-end').value;
+      const box = document.getElementById('bk-conflict-box');
+      const btn = document.getElementById('bk-submit-btn');
+
+      const conflict = checkScheduleConflict(targetId, date, startTime, endTime);
+      if (conflict) {
+        if (conflict.invalidTime) {
+          box.innerHTML = `<b>Waktu tidak valid:</b> ${escapeHtml(conflict.message)}`;
+        } else {
+          box.innerHTML = `
+            <div class="font-bold flex items-center gap-1.5 text-red-700 mb-1">
+              ⚠️ Jadwal Bentrok Terdeteksi!
+            </div>
+            <div>Slot waktu bertumpuk dengan <b>${escapeHtml(conflict.type)}</b> (${escapeHtml(conflict.time)}) — ${escapeHtml(conflict.title)} oleh ${escapeHtml(conflict.who)}. Silakan pilih jam lain.</div>
+          `;
+        }
+        box.classList.remove('hidden');
+        btn.disabled = true;
+      } else {
+        box.classList.add('hidden');
+        btn.disabled = false;
+      }
+    }
+
+    function submitBooking(e) {
+      e.preventDefault();
+      const targetType = document.getElementById('bk-type').value;
+      const targetId = document.getElementById('bk-target').value;
+      const date = document.getElementById('bk-date').value;
+      const startTime = document.getElementById('bk-start').value;
+      const endTime = document.getElementById('bk-end').value;
+
+      const conflict = checkScheduleConflict(targetId, date, startTime, endTime);
+      if (conflict) {
+        validateBookingConflictUI();
+        return;
+      }
+
+      const targetName = targetType === 'Ruang'
+        ? (state.rooms.find(r => r.id === targetId)?.name || targetId)
+        : (state.assets.find(a => a.code === targetId)?.name || targetId);
+
+      const newBooking = {
+        id: uid('BKG'),
+        targetType,
+        targetId,
+        targetName,
+        borrower: document.getElementById('bk-borrower').value.trim(),
+        purpose: document.getElementById('bk-purpose').value.trim(),
+        participants: Number(document.getElementById('bk-participants').value),
+        date,
+        startTime,
+        endTime,
+        status: state.role === 'admin' ? 'Disetujui' : 'Pending',
+        createdAt: formatDateISO(new Date())
+      };
+      state.bookings.unshift(newBooking);
+      addActivity(`${newBooking.borrower} mengajukan peminjaman ${targetName} (${formatDateID(date)})`, 'booking');
+      if (newBooking.status === 'Pending') {
+        addNotification('Pengajuan Baru', `${newBooking.borrower} mengajukan ${targetName}`);
+      }
+      saveState();
+      closeModal();
+      showToast(newBooking.status === 'Disetujui' ? 'Jadwal berhasil ditambahkan & disetujui.' : 'Pengajuan berhasil dikirim, menunggu persetujuan Admin.', 'success');
+      renderApp();
+    }
+
+    // --- Modal Preview & Cetak QR Code ---
+    function openQrModal(code) {
+      const a = state.assets.find(x => x.code === code);
+      if (!a) return;
+      openModalShell('Label QR Code Aset', `
+        <div class="flex flex-col items-center space-y-4">
+          <div id="qr-print-area" class="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-6 w-full max-w-xs flex flex-col items-center text-center">
+            <div class="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-3">LabSync Inventaris</div>
+            <div id="qrcode-canvas" class="p-2 bg-white rounded-lg border border-slate-100"></div>
+            <div class="font-mono text-sm font-extrabold text-slate-900 mt-3">${escapeHtml(a.code)}</div>
+            <div class="text-xs font-bold text-slate-800 mt-0.5">${escapeHtml(a.name)}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(getRoomName(a.roomId))}</div>
+          </div>
+          <div class="flex gap-2 w-full">
+            <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+              <i data-lucide="printer" class="w-4 h-4"></i> Cetak Label
+            </button>
+            <button onclick="downloadQrCode('${a.code}')" class="flex-1 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i> Unduh PNG
+            </button>
+          </div>
+        </div>
+      `, 'max-w-sm');
+      setTimeout(() => {
+        const container = document.getElementById('qrcode-canvas');
+        if (container && typeof QRCode !== 'undefined') {
+          new QRCode(container, {
+            text: `LABSYNC:${a.code}|${a.name}`,
+            width: 160,
+            height: 160,
+            colorDark: '#0F172A',
+            colorLight: '#FFFFFF'
+          });
+        }
+      }, 50);
+    }
+
+    function downloadQrCode(code) {
+      const img = document.querySelector('#qrcode-canvas img');
+      const canvas = document.querySelector('#qrcode-canvas canvas');
+      const dataUrl = img ? img.src : (canvas ? canvas.toDataURL('image/png') : null);
+      if (!dataUrl) {
+        showToast('QR Code belum siap diunduh.', 'warning');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `QR-${code}.png`;
+      link.click();
+      showToast(`Label QR ${code} diunduh.`, 'success');
+    }
+
+    // --- Modal Simulasi Scan / Cek Kode QR ---
+    function openScanQrModal() {
+      openModalShell('Scan / Cek Kode QR Aset', `
+        <div class="space-y-4">
+          <p class="text-xs text-slate-500">Masukkan kode aset secara manual atau klik salah satu kode di bawah untuk mensimulasikan hasil scan QR.</p>
+          <div class="flex gap-2">
+            <input id="scan-qr-input" type="text" placeholder="Contoh: AST-ELK-001" class="flex-1 text-sm font-mono uppercase border border-slate-200 rounded-xl px-3.5 py-2 outline-none focus:border-blue-500" />
+            <button onclick="handleScanQrSubmit()" class="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm font-semibold">Cek Aset</button>
+          </div>
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Pilihan Cepat Simulasi Scan</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${state.assets.slice(0, 6).map(a => `
+                <button onclick="closeModal(); openAssetDrawer('${a.code}');" class="font-mono text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-semibold transition-colors">
+                  ${escapeHtml(a.code)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `, 'max-w-md');
+    }
+
+    function handleScanQrSubmit() {
+      const val = document.getElementById('scan-qr-input').value.trim().toUpperCase();
+      const found = state.assets.find(a => a.code.toUpperCase() === val);
+      if (!found) {
+        showToast(`Aset dengan kode "${val}" tidak ditemukan.`, 'error');
+        return;
+      }
+      closeModal();
+      openAssetDrawer(found.code);
+    }
+
+    // --- Drawer Detail Aset ---
+    function closeDrawer() {
+      document.getElementById('drawer-root').innerHTML = '';
+    }
+
+    function openAssetDrawer(code) {
+      const a = state.assets.find(x => x.code === code);
+      if (!a) return;
+      const relatedBookings = state.bookings.filter(b => b.targetId === a.code);
+      document.getElementById('drawer-root').innerHTML = `
+        <div class="fixed inset-0 z-[65] flex justify-end bg-slate-900/50 backdrop-blur-xs fade-in" onclick="if(event.target===this) closeDrawer()">
+          <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <div class="font-mono text-xs font-bold text-slate-400">${escapeHtml(a.code)}</div>
+                <h3 class="text-base font-bold text-slate-900">${escapeHtml(a.name)}</h3>
+              </div>
+              <button onclick="closeDrawer()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5 space-y-5">
+              <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/70 flex items-center gap-4">
+                <div class="w-14 h-14 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-blue-600 shrink-0">
+                  <i data-lucide="${a.category.includes('Komputer') ? 'monitor' : a.category.includes('Kimia') ? 'flask-conical' : a.category.includes('Multimedia') ? 'video' : 'cpu'}" class="w-7 h-7"></i>
+                </div>
+                <div class="space-y-1">
+                  <div class="flex gap-1.5 flex-wrap">
+                    <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border ${getBadgeColor('condition', a.condition)}">${escapeHtml(a.condition)}</span>
+                    <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border ${getBadgeColor('availability', a.availability)}">${escapeHtml(a.availability)}</span>
+                  </div>
+                  <div class="text-xs text-slate-500">${escapeHtml(a.category)} • ${escapeHtml(getRoomName(a.roomId))}</div>
+                </div>
+              </div>
+
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Spesifikasi</div>
+                <p class="text-sm text-slate-700 leading-relaxed">${escapeHtml(a.specs)}</p>
+                <div class="text-xs text-slate-500 mt-2">Terakhir Kalibrasi/Servis: <b>${formatDateID(a.lastCalibration)}</b></div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeDrawer(); openBookingModal('Alat', '${a.code}')" class="py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+                  <i data-lucide="calendar-plus" class="w-4 h-4"></i> Ajukan Pinjam
+                </button>
+                <button onclick="closeDrawer(); openTicketModal('${a.code}')" class="py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold flex items-center justify-center gap-1.5">
+                  <i data-lucide="alert-triangle" class="w-4 h-4"></i> Laporkan Kerusakan
+                </button>
+              </div>
+
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Riwayat Kalibrasi & Perawatan</div>
+                <div class="space-y-2.5">
+                  ${a.history.length === 0 ? `<div class="text-xs text-slate-400">Belum ada riwayat perawatan.</div>` : a.history.map(h => `
+                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs">
+                      <div class="flex items-center justify-between font-bold text-slate-800">
+                        <span>${escapeHtml(h.type)}</span>
+                        <span class="text-slate-400 font-normal">${formatDateID(h.date)}</span>
+                      </div>
+                      <div class="text-slate-600 mt-1">${escapeHtml(h.note)}</div>
+                      <div class="text-slate-400 mt-1">Teknisi: ${escapeHtml(h.technician)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Riwayat Peminjaman</div>
+                ${relatedBookings.length === 0 ? `<div class="text-xs text-slate-400">Belum ada peminjaman tercatat untuk alat ini.</div>` : relatedBookings.map(b => `
+                  <div class="p-3 rounded-xl border border-slate-200 text-xs mb-2">
+                    <div class="font-bold text-slate-800">${escapeHtml(b.borrower)}</div>
+                    <div class="text-slate-600">${escapeHtml(b.purpose)}</div>
+                    <div class="text-slate-400 mt-1">${formatDateID(b.date)} • ${b.startTime}-${b.endTime} (${b.status})</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      lucide.createIcons({ nodes: [document.getElementById('drawer-root')] });
+    }
+
+    // --- Modal Tambah Aset (Admin) ---
+    function openAddAssetModal() {
+      openModalShell('Tambah Aset Baru', `
+        <form onsubmit="submitAddAsset(event)" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Kode Aset</label>
+              <input id="ast-code" type="text" required placeholder="AST-KOM-013" class="w-full text-sm font-mono uppercase border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+              <select id="ast-cat" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+                <option>Komputer & Jaringan</option>
+                <option>Elektronika</option>
+                <option>Kimia & Biologi</option>
+                <option>Multimedia</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Aset</label>
+            <input id="ast-name" type="text" required placeholder="Contoh: Oscilloscope Portable" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi Lab</label>
+              <select id="ast-room" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+                ${state.rooms.map(r => `<option value="${r.id}">${escapeHtml(r.shortName)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Kondisi Awal</label>
+              <select id="ast-cond" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+                <option>Baik</option>
+                <option>Perlu Kalibrasi</option>
+                <option>Rusak</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Spesifikasi Singkat</label>
+            <textarea id="ast-specs" rows="2" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none"></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm font-semibold">Simpan Aset</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function submitAddAsset(e) {
+      e.preventDefault();
+      const code = document.getElementById('ast-code').value.trim().toUpperCase();
+      if (state.assets.some(a => a.code === code)) {
+        showToast('Kode aset sudah digunakan!', 'error');
+        return;
+      }
+      const cond = document.getElementById('ast-cond').value;
+      const newAsset = {
+        code,
+        name: document.getElementById('ast-name').value.trim(),
+        category: document.getElementById('ast-cat').value,
+        roomId: document.getElementById('ast-room').value,
+        condition: cond,
+        availability: cond === 'Rusak' ? 'Tidak Tersedia' : 'Tersedia',
+        lastCalibration: formatDateISO(new Date()),
+        specs: document.getElementById('ast-specs').value.trim(),
+        history: [{ date: formatDateISO(new Date()), type: 'Registrasi', technician: 'Admin Laboratorium', note: 'Aset baru ditambahkan ke inventaris.' }]
+      };
+      state.assets.unshift(newAsset);
+      addActivity(`Aset baru ditambahkan: ${newAsset.name} (${newAsset.code})`, 'info');
+      saveState();
+      closeModal();
+      showToast(`Aset ${newAsset.name} berhasil ditambahkan.`, 'success');
+      renderApp();
+    }
+
+    // --- Modal Buat Tiket Kerusakan ---
+    let tempTicketPhoto = '';
+    function openTicketModal(prefillCode = '') {
+      tempTicketPhoto = '';
+      openModalShell('Laporkan Kerusakan Aset', `
+        <form onsubmit="submitTicket(event)" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Aset</label>
+            <select id="tkt-asset" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+              ${state.assets.map(a => `<option value="${a.code}" ${prefillCode === a.code ? 'selected' : ''}>${escapeHtml(a.code)} — ${escapeHtml(a.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Tingkat Urgensi</label>
+              <select id="tkt-urgency" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+                <option value="Rendah">Rendah</option>
+                <option value="Sedang" selected>Sedang</option>
+                <option value="Tinggi/Kritis">Tinggi/Kritis</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Pelapor</label>
+              <input id="tkt-reporter" type="text" required value="${state.role === 'admin' ? 'Admin Laboratorium' : 'Dimas Pratama'}" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi Masalah</label>
+            <textarea id="tkt-desc" rows="3" required placeholder="Jelaskan gejala kerusakan secara detail..." class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Upload Foto Kerusakan (Opsional)</label>
+            <input type="file" accept="image/*" onchange="previewTicketPhoto(event)" class="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold hover:file:bg-slate-200" />
+            <img id="tkt-photo-preview" class="hidden mt-2 w-full h-36 object-cover rounded-xl border border-slate-200" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold">Kirim Laporan</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function previewTicketPhoto(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        tempTicketPhoto = ev.target.result;
+        const img = document.getElementById('tkt-photo-preview');
+        img.src = tempTicketPhoto;
+        img.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function submitTicket(e) {
+      e.preventDefault();
+      const assetCode = document.getElementById('tkt-asset').value;
+      const asset = state.assets.find(a => a.code === assetCode);
+      const newTicket = {
+        id: uid('TKT'),
+        assetCode,
+        assetName: asset ? asset.name : assetCode,
+        urgency: document.getElementById('tkt-urgency').value,
+        status: 'Open',
+        reporter: document.getElementById('tkt-reporter').value.trim(),
+        description: document.getElementById('tkt-desc').value.trim(),
+        techNote: '',
+        estimatedDate: formatDateISO(addDays(new Date(), 3)),
+        photo: tempTicketPhoto,
+        createdAt: formatDateISO(new Date())
+      };
+      state.tickets.unshift(newTicket);
+      if (asset && newTicket.urgency === 'Tinggi/Kritis') {
+        asset.condition = 'Rusak';
+        asset.availability = 'Tidak Tersedia';
+      }
+      addActivity(`Tiket kerusakan ${newTicket.id} dibuat untuk ${newTicket.assetName}`, 'ticket');
+      addNotification('Tiket Kerusakan Baru', `${newTicket.assetName} (${newTicket.urgency})`);
+      saveState();
+      closeModal();
+      showToast('Tiket kerusakan berhasil dikirim.', 'success');
+      renderApp();
+    }
+
+    function openTicketNoteModal(id) {
+      const t = state.tickets.find(x => x.id === id);
+      if (!t) return;
+      openModalShell(`Catatan Teknisi — ${t.id}`, `
+        <form onsubmit="submitTicketNote(event, '${id}')" class="space-y-3">
+          <textarea id="tkt-note-input" rows="3" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" placeholder="Tulis progres perbaikan atau estimasi suku cadang...">${escapeHtml(t.techNote)}</textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm font-semibold">Simpan Catatan</button>
+          </div>
+        </form>
+      `, 'max-w-md');
+    }
+
+    function submitTicketNote(e, id) {
+      e.preventDefault();
+      const t = state.tickets.find(x => x.id === id);
+      if (t) {
+        t.techNote = document.getElementById('tkt-note-input').value.trim();
+        saveState();
+        closeModal();
+        showToast('Catatan teknisi diperbarui.', 'success');
+        renderApp();
+      }
+    }
+
+    // --- Modal Tambah Jadwal Maintenance ---
+    function openMaintenanceModal() {
+      const nextStr = formatDateISO(addDays(new Date(), 2));
+      openModalShell('Tambah Jadwal Maintenance', `
+        <form onsubmit="submitMaintenance(event)" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Target</label>
+              <select id="mnt-type-target" onchange="updateMaintTargets()" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+                <option value="Alat">Alat / Aset</option>
+                <option value="Ruang">Ruang / Lab</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Item</label>
+              <select id="mnt-target" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none"></select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Kegiatan</label>
+              <select id="mnt-kind" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none">
+                <option>Kalibrasi</option>
+                <option>Perawatan Rutin</option>
+                <option>Perbaikan</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Teknisi Penanggung Jawab</label>
+              <input id="mnt-tech" type="text" required value="Ir. Hendra Wijaya" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+              <input id="mnt-date" type="date" required value="${nextStr}" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Mulai</label>
+              <input id="mnt-start" type="time" required value="09:00" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Selesai</label>
+              <input id="mnt-end" type="time" required value="11:00" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan</label>
+            <textarea id="mnt-notes" rows="2" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" placeholder="Detail pekerjaan kalibrasi/perawatan..."></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm font-semibold">Simpan Jadwal</button>
+          </div>
+        </form>
+      `);
+      updateMaintTargets();
+    }
+
+    function updateMaintTargets() {
+      const t = document.getElementById('mnt-type-target').value;
+      const sel = document.getElementById('mnt-target');
+      sel.innerHTML = t === 'Ruang'
+        ? state.rooms.map(r => `<option value="${r.id}">${escapeHtml(r.shortName)}</option>`).join('')
+        : state.assets.map(a => `<option value="${a.code}">${escapeHtml(a.name)}</option>`).join('');
+    }
+
+    function submitMaintenance(e) {
+      e.preventDefault();
+      const targetType = document.getElementById('mnt-type-target').value;
+      const targetId = document.getElementById('mnt-target').value;
+      const targetName = targetType === 'Ruang'
+        ? (state.rooms.find(r => r.id === targetId)?.name || targetId)
+        : (state.assets.find(a => a.code === targetId)?.name || targetId);
+
+      state.maintenance.unshift({
+        id: uid('MNT'),
+        targetType,
+        targetId,
+        targetName,
+        type: document.getElementById('mnt-kind').value,
+        date: document.getElementById('mnt-date').value,
+        startTime: document.getElementById('mnt-start').value,
+        endTime: document.getElementById('mnt-end').value,
+        technician: document.getElementById('mnt-tech').value.trim(),
+        notes: document.getElementById('mnt-notes').value.trim(),
+        status: 'Terjadwal'
+      });
+      addActivity(`Jadwal maintenance baru untuk ${targetName}`, 'maintenance');
+      saveState();
+      closeModal();
+      showToast('Jadwal maintenance ditambahkan & otomatis memblokir Kalender Booking.', 'success');
+      renderApp();
+    }
+
+    // --- Modal Tambah Ruangan (Admin) ---
+    function openAddRoomModal() {
+      openModalShell('Tambah Ruangan / Lab Baru', `
+        <form onsubmit="submitAddRoom(event)" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Kode Ruang</label>
+              <input id="rm-id" type="text" required placeholder="LAB-BIO-1" class="w-full text-sm font-mono uppercase border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Kapasitas</label>
+              <input id="rm-cap" type="number" min="1" required value="30" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Ruangan</label>
+            <input id="rm-name" type="text" required placeholder="Lab Biologi Molekuler" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Penanggung Jawab</label>
+              <input id="rm-pic" type="text" required placeholder="Dr. Ani Wijaya" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi Gedung</label>
+              <input id="rm-loc" type="text" required placeholder="Gedung D - Lt. 1" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Fasilitas Utama (pisahkan dengan koma)</label>
+            <input id="rm-fac" type="text" required placeholder="AC, Proyektor, Meja Lab, Sink" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 outline-none" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm font-semibold">Simpan Ruang</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function submitAddRoom(e) {
+      e.preventDefault();
+      const id = document.getElementById('rm-id').value.trim().toUpperCase();
+      if (state.rooms.some(r => r.id === id)) {
+        showToast('Kode ruangan sudah ada.', 'error');
+        return;
+      }
+      const name = document.getElementById('rm-name').value.trim();
+      state.rooms.push({
+        id,
+        name,
+        shortName: name.split('(')[0].trim(),
+        capacity: Number(document.getElementById('rm-cap').value),
+        pic: document.getElementById('rm-pic').value.trim(),
+        location: document.getElementById('rm-loc').value.trim(),
+        facilities: document.getElementById('rm-fac').value.split(',').map(s => s.trim()).filter(Boolean),
+        status: 'Operasional'
+      });
+      addActivity(`Ruangan baru ditambahkan: ${name}`, 'info');
+      saveState();
+      closeModal();
+      showToast(`Ruangan ${name} berhasil ditambahkan.`, 'success');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 14. INIT
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+    });
+  </script>
+</body>
+</html>
